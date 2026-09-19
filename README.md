@@ -19,8 +19,7 @@ $ undefault-apple-music --none          # or: just do nothing
 
 Key remappers can't do this. macOS delivers media keys as `NSSystemDefined` events,
 which is a different stream from the `CGEvent` keycodes that remappers tap — so to
-them the play key does not exist. Logitech's own OpenLogi can't see it either; that is
-[their open issue #710](https://github.com/AprilNEA/OpenLogi/issues/710).
+them the play key does not exist.
 
 A non-listen-only `CGEventTap` on `NSSystemDefined` *can* see those keys and swallow
 them, which is all this does.
@@ -86,6 +85,31 @@ The setting is read from, in order: the command-line argument, `$PLAYPAUSE_APP`,
 ```sh
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.example.undefault-apple-music.plist
 ```
+
+## nix-darwin
+
+```nix
+homebrew.taps  = [ "forger7/tap" ];
+homebrew.brews = [ "forger7/tap/undefault-apple-music" ];
+
+launchd.user.agents.undefault-apple-music = {
+  # Open an app of your choice when nothing is playing:
+  command = "/opt/homebrew/bin/undefault-apple-music \"/Applications/Spotify.app\"";
+
+  # ...or do nothing at all, leaving the key inert in that case:
+  # command = "/opt/homebrew/bin/undefault-apple-music";
+
+  serviceConfig = {
+    KeepAlive = true;
+    RunAtLoad = true;
+    StandardOutPath  = "/Users/YOU/Library/Logs/undefault-apple-music.log";
+    StandardErrorPath = "/Users/YOU/Library/Logs/undefault-apple-music.log";
+  };
+};
+```
+
+Passing the app as an argument keeps the choice declarative; `--pick` would store it
+in `~/.config` instead, outside nix's view.
 
 ## Accessibility permission
 
