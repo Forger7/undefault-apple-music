@@ -81,7 +81,7 @@ let targetApp: String = {
 
 let doNothing = targetApp.isEmpty || targetApp.lowercased() == "none"
 
-let version = "0.1.0"
+let version = "0.1.1"
 let NX_KEYTYPE_PLAY: Int32 = 16
 
 // ---------------------------------------------------------------- state
@@ -168,7 +168,44 @@ var swallowingPlayUp = false
 /// Signal sources must be retained or they are cancelled immediately.
 var signalSources: [DispatchSourceSignal] = []
 
+/// App name for a bundle path or name: "/Applications/Kaset.app" -> "Kaset".
+func targetAppName() -> String {
+    let base = (targetApp as NSString).lastPathComponent
+    return base.hasSuffix(".app") ? String(base.dropLast(4)) : base
+}
+
+/// True when the target app is already running. `open -a` on a running app only
+/// brings it to the front and never starts playback, which is what made the key
+/// seem dead once the app had dropped out of Now Playing.
+func targetAppRunning() -> Bool {
+    let name = targetAppName()
+    return NSWorkspace.shared.runningApplications.contains {
+        $0.localizedName == name || $0.bundleURL?.path == targetApp
+    }
+}
+
+/// Ask a running target app to toggle playback through its AppleScript
+/// `playpause` command (Kaset, Music and Spotify all have one). False when the
+/// app has no such command or refused (e.g. missing Automation permission).
+func togglePlaybackViaScript() -> Bool {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-e", "tell application \"\(targetAppName())\" to playpause"]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return false }
+    p.waitUntilExit()
+    return p.terminationStatus == 0
+}
+
 func openTargetApp() {
+    if targetAppRunning() {
+        if togglePlaybackViaScript() {
+            log("target already running, not registered as Now Playing -> toggled via AppleScript")
+            return
+        }
+        log("target already running, AppleScript playpause failed -> just opening it")
+    }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     p.arguments = ["-a", targetApp]
